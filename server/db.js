@@ -70,5 +70,6 @@ if (!db.prepare("SELECT 1 FROM users WHERE role='admin'").get()) {
   db.prepare('INSERT INTO users(name,email,password,role) VALUES(?,?,?,?)')
     .run('Admin', 'admin@skipq.app', bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'admin123', 10), 'admin')
 }
+require('./migrate').migrateAndSeed(db)
 
 module.exports = db
