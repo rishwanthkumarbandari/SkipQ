@@ -334,7 +334,7 @@ _Show this digital token or QR code at counter when called._`
             {active.serviceLocation && (
               <p className="flex items-start gap-2.5 text-slate-700">
                 <MapPin size={17} className="mt-0.5 shrink-0 text-orange-600" />
-                <span className="text-xs leading-relaxed">{active.serviceLocation}</span>
+                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${active.serviceName}, ${active.serviceLocation}`)}`} target="_blank" rel="noopener noreferrer" className="text-xs leading-relaxed underline decoration-dotted hover:text-orange-600">{active.serviceLocation}</a>
               </p>
             )}
             {active.serviceHours && (

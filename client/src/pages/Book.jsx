@@ -119,6 +119,7 @@ function ServiceModal({ service, onClose, onBook, booking }) {
               <div>
                 <p className="font-semibold text-slate-900">Address</p>
                 <p className="text-slate-600 text-xs">{service.location}</p>
+                <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${service.name}, ${service.location}`)}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="text-xs font-semibold text-orange-600 hover:underline">Open in Google Maps</a>
               </div>
             </div>
           )}
@@ -443,7 +444,7 @@ export default function Book() {
                 {s.location && (
                   <p className="mt-2 flex items-start gap-1.5 text-xs text-slate-500 line-clamp-1">
                     <MapPin size={14} className="mt-0.5 shrink-0 text-orange-600" />
-                    <span>{s.location}</span>
+                    <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name}, ${s.location}`)}`} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} className="underline decoration-dotted hover:text-orange-600">{s.location}</a>
                   </p>
                 )}
 
