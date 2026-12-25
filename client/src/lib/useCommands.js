@@ -35,6 +35,33 @@ const KNOWN_ENTITIES = [
   { keywords: ['apple', 'एप्पल', 'యాపిల్'], match: 'Apple' },
 ]
 
+// Waits for a yes/no before anything is booked or cancelled (shared by all mic buttons)
+let pending = null
+const YES = /^(yes|yeah|ok|okay|sure|confirm|haan|ha|avunu|sare|हाँ|हां|అవును|సరే)\b/
+const NO = /^(no|nope|stop|nahi|vaddu|kaadu|नहीं|వద్దు|కాదు)(?=\s|$|[.!])/
+const T = {
+  en: { ask: n => `Book a token at ${n}? Say yes or no.`, askCancel: 'Cancel your token? Say yes or no.', which: n => `Which one? Say book, then the name: ${n}.`, kept: 'Okay, nothing changed.', booked: (l, n) => `Token ${l} booked at ${n}.` },
+  hi: { ask: n => `${n} में टोकन बुक करूँ? हाँ या नहीं बोलें।`, askCancel: 'क्या टोकन रद्द करूँ? हाँ या नहीं बोलें।', which: n => `कौन सा केंद्र? “बुक” के साथ नाम बोलें: ${n}`, kept: 'ठीक है, कुछ नहीं बदला।', booked: (l, n) => `${n} में टोकन ${l} बुक हो गया।` },
+  te: { ask: n => `${n}లో టోకెన్ బుక్ చేయాలా? అవును లేదా వద్దు అనండి.`, askCancel: 'మీ టోకెన్ రద్దు చేయాలా? అవును లేదా వద్దు అనండి.', which: n => `ఏ కేంద్రం? “బుక్” తో పేరు చెప్పండి: ${n}`, kept: 'సరే, ఏమీ మారలేదు.', booked: (l, n) => `${n}లో టోకెన్ ${l} బుక్ అయింది.` },
+}
+const GENERIC = new Set('book token get take the for and hospital hospitals bank banks branch centre center office phase road colony kphb kukatpally hyderabad service services meeseva directions direction fee fees charges documents document required what show need'.split(' '))
+const clean = s => s.toLowerCase().replace(/mee ?s[ea]va/g, 'meeseva').replace(/\bs b i\b/g, 'sbi').replace(/fifth/g, '5th').replace(/sixth/g, '6th').replace(/seventh/g, '7th').replace(/ninth/g, '9th')
+
+// Returns every service that matches the spoken name equally well
+function matches(services, lower) {
+  let text = clean(lower)
+  for (const e of KNOWN_ENTITIES) if (e.keywords.some(k => text.includes(k))) text += ' ' + (e.match === 'State Bank of India' ? 'sbi' : e.match.toLowerCase())
+  const said = new Set(text.split(/[^a-z0-9]+/).filter(Boolean))
+  if (text.includes('meeseva')) said.add('mee-seva')
+  const scored = services.map(s => {
+    const name = clean(s.name).replace(/meeseva/g, 'mee-seva')
+    const words = name.split(/[^a-z0-9-]+/).filter(w => w.length > 1)
+    return [s, words.reduce((n, w) => n + (said.has(w) ? (['state', 'of', 'india'].includes(w) ? 0 : GENERIC.has(w) ? 0.1 : 1) : 0), 0)]
+  }).filter(x => x[1] >= 0.2)
+  const top = Math.max(0, ...scored.map(x => x[1]))
+  return scored.filter(x => x[1] === top).map(x => x[0])
+}
+
 export function useCommands() {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -48,6 +75,7 @@ export function useCommands() {
     const L = R[lang]
     const done = reply => ({ ok: true, reply, lang })
     const fail = (reply, unknown = false) => ({ ok: false, unknown, reply, lang })
+    const said = text.toLowerCase().trim()
 
     try {
       if (admin) {
@@ -63,8 +91,38 @@ export function useCommands() {
         return fail(L.adminHelp, voice)
       }
 
+      const lower = said
+      if (pending) {
+        const act = pending
+        pending = null
+        if (Date.now() < act.until) {
+          if (YES.test(said)) return await act.run()
+          if (NO.test(said)) return done(T[lang].kept)
+        }
+      }
+      const ask = (question, action) => {
+        pending = { run: action, until: Date.now() + 60000 }
+        return done(question)
+      }
       const p = parse(text)
-      const lower = text.toLowerCase()
+
+      // Directions, fees and documents for one clearly named centre
+      const info = /direction|route|how to (go|reach)/.test(lower) ? 'map' : /\bfees?\b|charges/.test(lower) ? 'fee' : /document/.test(lower) ? 'docs' : null
+      if (info) {
+        const { services } = await api('/services')
+        const found = matches(services, lower)
+        if (found.length !== 1) { navigate('/book'); return fail(T[lang].which(found.slice(0, 4).map(s => s.name).join(', '))) }
+        const s = found[0]
+        navigate(`/book?q=${encodeURIComponent(s.name)}`)
+        if (info === 'map') {
+          window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.name}, ${s.location}`)}`, '_blank')
+          return done(`${s.name}: ${s.location}`)
+        }
+        if (info === 'fee') return done(s.fee_info || `No fee is listed for ${s.name}.`)
+        let docs = s.docs_required || []
+        if (typeof docs === 'string') { try { docs = JSON.parse(docs) } catch { docs = [docs] } }
+        return done(docs.length ? `${s.name}: ${docs.join(', ')}` : `No documents are listed for ${s.name}.`)
+      }
 
       // Direct Status Check
       if (p.intent === 'status') {
@@ -79,51 +137,31 @@ export function useCommands() {
         const { active } = await api('/tokens/me')
         if (!active) return done(L.noToken)
         if (active.status !== 'waiting') return fail(L.cantCancel)
-        await api(`/tokens/${active.id}/cancel`, { method: 'POST' })
-        navigate('/token')
-        return done(L.cancelled)
+        return ask(T[lang].askCancel, async () => {
+          await api(`/tokens/${active.id}/cancel`, { method: 'POST' })
+          navigate('/token')
+          return done(L.cancelled)
+        })
       }
 
-      // Direct Booking (no confirmation asked, automatically matches service or picks best available)
-      if (p.intent === 'book' || p.cat) {
+      // Booking: one clear match, then confirmation. Never guesses a centre.
+      if (p.intent === 'book') {
         const { services } = await api('/services')
-        let targetSvc = null
-
-        // 1. Match specific named entity (e.g. Apollo, SBI, HDFC, Passport, RTO)
-        for (const ent of KNOWN_ENTITIES) {
-          if (ent.keywords.some(k => lower.includes(k))) {
-            targetSvc = services.find(s => s.name.toLowerCase().includes(ent.match.toLowerCase()) && !s.paused)
-              || services.find(s => s.name.toLowerCase().includes(ent.match.toLowerCase()))
-            if (targetSvc) break
+        const found = matches(services, lower)
+        if (found.length !== 1) {
+          navigate(p.cat ? `/book?cat=${p.cat}` : '/book')
+          const pool = found.length ? found : services.filter(x => x.category === p.cat)
+          return fail(T[lang].which(pool.slice(0, 4).map(x => x.name).join(', ')))
+        }
+        const target = found[0]
+        return ask(T[lang].ask(target.name), async () => {
+          const d = await api('/tokens', { method: 'POST', body: { serviceId: target.id } })
+          if (d.whatsappUrl) {
+            try { window.open(d.whatsappUrl, '_blank') } catch { /* popup blocked */ }
           }
-        }
-
-        // 2. If no entity matched, match by category
-        if (!targetSvc && p.cat) {
-          targetSvc = services.find(s => s.category === p.cat && !s.paused)
-            || services.find(s => s.category === p.cat)
-        }
-
-        // 3. Fallback: match any word inside service name or offered services
-        if (!targetSvc) {
-          const words = lower.split(/[^a-z0-9]+/).filter(w => w.length >= 3)
-          targetSvc = services.find(s => !s.paused && words.some(w => s.name.toLowerCase().includes(w)))
-        }
-
-        // 4. Ultimate fallback: pick the top rated active service
-        if (!targetSvc) {
-          const activeList = services.filter(s => !s.paused)
-          activeList.sort((a, b) => (b.rating || 0) - (a.rating || 0) || a.waiting - b.waiting)
-          targetSvc = activeList[0] || services[0]
-        }
-
-        // Execute booking immediately without asking confirmation!
-        const d = await api('/tokens', { method: 'POST', body: { serviceId: targetSvc.id } })
-        if (d.whatsappUrl) {
-          try { window.open(d.whatsappUrl, '_blank') } catch {}
-        }
-        navigate('/token?booked=1')
-        return done(L.booked(d.token.label, targetSvc.name))
+          navigate('/token?booked=1')
+          return done(T[lang].booked(d.token.label, target.name))
+        })
       }
 
       if (p.intent === 'history') { navigate('/history'); return done(L.history) }

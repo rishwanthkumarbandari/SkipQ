@@ -160,3 +160,16 @@ html.dark ::-webkit-scrollbar-thumb:hover {
 @media (prefers-reduced-motion: reduce) {
   .cube, .bob, .orb { animation: none; }
 }
+/* Dark mode fallback for elements that have no dark: colour of their own */
+html.dark .text-ink:not([class*="dark:text-"]),
+html.dark .text-slate-900:not([class*="dark:text-"]),
+html.dark .text-slate-800:not([class*="dark:text-"]) { color: #f8fafc; }
+html.dark .text-slate-700:not([class*="dark:text-"]),
+html.dark .text-slate-600:not([class*="dark:text-"]) { color: #cbd5e1; }
+html.dark .bg-white:not([class*="dark:bg-"]):not([class*="rounded-full"]),
+html.dark .bg-slate-50:not([class*="dark:bg-"]):not([class*="rounded-full"]),
+html.dark .bg-slate-100:not([class*="dark:bg-"]):not([class*="rounded-full"]) { background-color: #1e293b; }
+html.dark .bg-amber-50:not([class*="dark:bg-"]),
+html.dark .bg-orange-50:not([class*="dark:bg-"]),
+html.dark .bg-amber-50\/50:not([class*="dark:bg-"]) { background-color: #3b2a12; }
+html.dark select option { background: #1e293b; color: #f8fafc; }

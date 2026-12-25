@@ -801,7 +801,26 @@ const sampleWalkins = [
   { prefix: 'APP', names: ['Akash M.'] },
   { prefix: 'MET', names: ['Tarun B.', 'Gowri K.'] }
 ]
-
+// Kukatpally / KPHB centres. Addresses from public listings; confirm before real use.
+for (const row of `KAH|Hospital|Ankura Hospital KPHB|Plot 55 & 56, near Hi-Tec City MMTS, KPHB 7th Phase 500085
+KSS|Hospital|Sri Sri Holistic Hospitals|MIG 113 & 114, Road No. 1, KPHB Colony 500072
+KOM|Hospital|Omni Hospitals Kukatpally|Plot 20 & 21, Balaji Nagar, Kukatpally 500072
+KSM|Hospital|Sree Manju Hospital|Opp. Brand Factory, KPHB 5th Phase 500072
+KLP|Hospital|Dr Lal PathLabs Kukatpally|Opp. Global Edge School, Kukatpally 500072
+KSB|Bank|SBI KPHB 9th Phase|Plot 31 & 32, Gokul X Road, KPHB 9th Phase 500085
+KHD|Bank|HDFC Bank KPHB 5th Phase|A1 Kanakadurga Mansion, KPHB 5th Phase 500072
+KIC|Bank|ICICI Bank KPHB 5th Phase|Plot 59 & 60, KPHB Phase V 500072
+KAX|Bank|Axis Bank Dharma Reddy Colony|MIG 9, Dharma Reddy Colony, KPHB 500072
+KM9|Government|MeeSeva KPHB 9th Phase|Veni Nilayam, Plot 33, beside SBI, 9th Phase 500085
+KM3|Government|MeeSeva KPHB Phase 3|E-Seva Lane, KPHB Phase 3 500072
+KMB|Government|MeeSeva Bhagya Nagar Colony|Shop 3, Padmajas Raja Enclave, Bhagya Nagar Colony 500072`.split('\n')) {
+  const [prefix, category, name, location] = row.split('|')
+  realisticServices.push({
+    name, category, prefix, location, avg_minutes: 7, counters: 2,
+    hours: '', phone: '', email: '', description: `${name}, ${location}`,
+    services_offered: '[]', docs_required: '[]', fee_info: 'Check with the centre.'
+  })
+}
 module.exports = {
   realisticServices,
   sampleUsers,
